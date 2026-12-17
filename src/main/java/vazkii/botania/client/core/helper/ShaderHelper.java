@@ -28,6 +28,10 @@ import vazkii.botania.client.lib.LibResources;
 import vazkii.botania.common.core.handler.ConfigHandler;
 import cpw.mods.fml.common.FMLLog;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import org.lwjgl.opengl.GL20;
+
 public final class ShaderHelper {
 
 	private static final int VERT = ARBVertexShader.GL_VERTEX_SHADER_ARB;
@@ -43,6 +47,8 @@ public final class ShaderHelper {
 	public static int filmGrain = 0;
 	public static int gold = 0;
 	public static int categoryButton = 0;
+	
+	private static final Deque<Integer> previousPrograms = new ArrayDeque<>();
 
 	public static void initShaders() {
 		if(!useShaders())
@@ -63,15 +69,33 @@ public final class ShaderHelper {
 	public static void useShader(int shader, ShaderCallback callback) {
 		if(!useShaders())
 			return;
+		
+		int previous = GL11.glGetInteger(
+			GL20.GL_CURRENT_PROGRAM
+		);
 
-		ARBShaderObjects.glUseProgramObjectARB(shader);
+		previousPrograms.push(previous);
 
-		if(shader != 0) {
-			int time = ARBShaderObjects.glGetUniformLocationARB(shader, "time");
-			ARBShaderObjects.glUniform1iARB(time, ClientTickHandler.ticksInGame);
+		try {
+			ARBShaderObjects.glUseProgramObjectARB(shader);
 
-			if(callback != null)
-				callback.call(shader);
+			if (shader != 0) {
+				int location = ARBShaderObjects
+					.glGetUniformLocationARB(shader, "time");
+
+				if (location >= 0) {
+					ARBShaderObjects.glUniform1iARB(
+						location,
+						ClientTickHandler.ticksInGame
+					);
+				}
+
+				if (callback != null)
+					callback.call(shader);
+			}
+		} catch (RuntimeException | Error e) {
+			releaseShader();
+			throw e;
 		}
 	}
 
@@ -80,7 +104,12 @@ public final class ShaderHelper {
 	}
 
 	public static void releaseShader() {
-		useShader(0);
+		if (previousPrograms.isEmpty())
+			return;
+
+		ARBShaderObjects.glUseProgramObjectARB(
+			previousPrograms.pop()
+		);
 	}
 
 	public static boolean useShaders() {
